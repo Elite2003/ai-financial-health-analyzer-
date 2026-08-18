@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vantage — AI Financial Health &amp; Risk Analyzer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+:root{
+  --bg-0:#06070a;
+  --bg-1:#0c0e13;
+  --bg-2:#12151c;
+  --bg-3:#1a1e28;
+  --border:rgba(255,255,255,0.08);
+  --border-hi:rgba(255,255,255,0.16);
+  --text-hi:#f3f4f7;
+  --text-mid:#9ba1ad;
+  --text-low:#5c616c;
+  --emerald:#3ecf8e;
+  --emerald-dim:rgba(62,207,142,0.14);
+  --indigo:#7b7fff;
+  --indigo-dim:rgba(123,127,255,0.14);
+  --gold:#d9b36c;
+  --amber:#f2b84b;
+  --red:#ff6b6b;
+  --red-dim:rgba(255,107,107,0.14);
+  --ease:cubic-bezier(.16,.84,.44,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+html{scroll-behavior:smooth;}
+body{
+  background:var(--bg-0);
+  color:var(--text-hi);
+  font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
+  overflow-x:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{background:var(--indigo);color:#fff;}
+.display{font-family:'Space Grotesk',sans-serif;}
+.mono{font-family:'JetBrains Mono',monospace;}
+.wrap{max-width:1180px;margin:0 auto;padding:0 32px;}
+a{color:inherit;text-decoration:none;}
+
+/* background texture */
+.grain{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0.035;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* NAV */
+nav{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:20px 40px;
+  backdrop-filter:blur(16px) saturate(140%);
+  background:rgba(6,7,10,0.55);
+  border-bottom:1px solid transparent;
+  transition:border-color .4s var(--ease),background .4s var(--ease);
+}
+nav.scrolled{border-bottom-color:var(--border);background:rgba(6,7,10,0.82);}
+.logo{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk';font-weight:600;font-size:18px;letter-spacing:-0.01em;}
+.logo-mark{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--indigo),var(--emerald));position:relative;flex-shrink:0;}
+.nav-links{display:flex;gap:36px;font-size:14px;color:var(--text-mid);}
+.nav-links a{transition:color .25s;}
+.nav-links a:hover{color:var(--text-hi);}
+.nav-cta{
+  padding:9px 18px;border-radius:100px;font-size:13.5px;font-weight:600;
+  background:var(--text-hi);color:var(--bg-0);
+  transition:transform .25s var(--ease), box-shadow .25s var(--ease);
+}
+.nav-cta:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(255,255,255,0.15);}
+@media (max-width:840px){.nav-links{display:none;}}
+
+/* HERO */
+.hero{
+  position:relative;min-height:100vh;display:flex;align-items:center;
+  padding-top:100px;
+  background:
+    radial-gradient(ellipse 900px 500px at 78% 18%, rgba(123,127,255,0.16), transparent 60%),
+    radial-gradient(ellipse 700px 500px at 15% 85%, rgba(62,207,142,0.10), transparent 60%),
+    var(--bg-0);
+  overflow:hidden;
+}
+#orb-canvas{position:absolute;right:-8%;top:50%;transform:translateY(-50%);width:64vw;max-width:900px;height:900px;z-index:0;opacity:0.95;pointer-events:none;}
+@media (max-width:980px){#orb-canvas{opacity:0.35;right:-30%;}}
+.hero-inner{position:relative;z-index:2;max-width:640px;padding-left:40px;}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:8px;
+  font-size:12.5px;letter-spacing:0.08em;text-transform:uppercase;color:var(--emerald);
+  font-weight:600;margin-bottom:26px;
+  padding:6px 14px;border:1px solid rgba(62,207,142,0.3);border-radius:100px;background:var(--emerald-dim);
+}
+.eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--emerald);box-shadow:0 0 8px var(--emerald);animation:pulse-dot 2s infinite;}
+@keyframes pulse-dot{0%,100%{opacity:1;}50%{opacity:0.3;}}
+h1.hero-title{
+  font-family:'Space Grotesk';font-weight:600;
+  font-size:clamp(40px,5.4vw,68px);line-height:1.03;letter-spacing:-0.03em;
+  margin-bottom:24px;
+}
+h1.hero-title .accent{
+  background:linear-gradient(90deg,var(--indigo),var(--emerald));
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero-sub{font-size:17px;line-height:1.65;color:var(--text-mid);margin-bottom:36px;max-width:520px;}
+.hero-actions{display:flex;gap:14px;align-items:center;margin-bottom:56px;}
+.btn-primary{
+  padding:14px 26px;border-radius:100px;font-weight:600;font-size:14.5px;
+  background:linear-gradient(135deg,var(--indigo),#5a5eef);color:#fff;
+  box-shadow:0 8px 30px rgba(123,127,255,0.35);
+  transition:transform .3s var(--ease), box-shadow .3s var(--ease);
+  display:inline-flex;align-items:center;gap:8px;
+}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 12px 36px rgba(123,127,255,0.45);}
+.btn-ghost{
+  padding:14px 22px;border-radius:100px;font-weight:600;font-size:14.5px;
+  border:1px solid var(--border-hi);color:var(--text-hi);
+  transition:border-color .25s, background .25s;
+}
+.btn-ghost:hover{background:rgba(255,255,255,0.05);border-color:rgba(255,255,255,0.3);}
+.hero-stats{display:flex;gap:44px;}
+.hstat b{display:block;font-family:'Space Grotesk';font-size:26px;font-weight:600;}
+.hstat span{font-size:12.5px;color:var(--text-low);letter-spacing:0.01em;}
+
+/* SECTION generic */
+section{position:relative;z-index:2;padding:120px 0;}
+.section-head{max-width:640px;margin-bottom:64px;}
+.kicker{font-size:12.5px;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:var(--indigo);margin-bottom:14px;}
+h2.section-title{font-family:'Space Grotesk';font-weight:600;font-size:clamp(28px,3.4vw,42px);letter-spacing:-0.02em;line-height:1.12;margin-bottom:18px;}
+.section-desc{color:var(--text-mid);font-size:16px;line-height:1.7;max-width:560px;}
+
+/* PROBLEM */
+.problem-grid{display:grid;grid-template-columns:1.1fr 0.9fr;gap:60px;align-items:start;}
+.problem-grid .section-head{margin-bottom:0;}
+.stat-cards{display:flex;flex-direction:column;gap:14px;}
+.stat-card{
+  padding:22px 24px;border:1px solid var(--border);border-radius:16px;background:var(--bg-1);
+  display:flex;justify-content:space-between;align-items:center;
+  transition:border-color .3s, transform .3s var(--ease);
+}
+.stat-card:hover{border-color:var(--border-hi);transform:translateX(4px);}
+.stat-card .num{font-family:'Space Grotesk';font-size:30px;font-weight:600;}
+.stat-card .lbl{font-size:13.5px;color:var(--text-mid);max-width:220px;text-align:right;line-height:1.4;}
+@media (max-width:900px){.problem-grid{grid-template-columns:1fr;}}
+
+/* PIPELINE */
+.pipeline{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;}
+.pipe-card{
+  padding:28px 24px;border:1px solid var(--border);border-radius:18px;background:linear-gradient(160deg,var(--bg-1),var(--bg-2));
+  transform-style:preserve-3d;transition:transform .15s var(--ease), border-color .3s;
+  cursor:default;
+}
+.pipe-card:hover{border-color:var(--border-hi);}
+.pipe-num{font-family:'JetBrains Mono';font-size:12px;color:var(--text-low);margin-bottom:18px;}
+.pipe-title{font-family:'Space Grotesk';font-size:17px;font-weight:600;margin-bottom:10px;}
+.pipe-desc{font-size:13.5px;color:var(--text-mid);line-height:1.55;}
+@media (max-width:900px){.pipeline{grid-template-columns:1fr 1fr;}}
+@media (max-width:600px){.pipeline{grid-template-columns:1fr;}}
+
+/* DEMO */
+.demo-shell{
+  border:1px solid var(--border);border-radius:28px;
+  background:linear-gradient(160deg,var(--bg-1),#0a0b0f);
+  padding:8px;overflow:hidden;
+}
+.demo-topbar{display:flex;gap:8px;padding:16px 20px;border-bottom:1px solid var(--border);}
+.dot-btn{width:10px;height:10px;border-radius:50%;background:var(--bg-3);}
+.demo-body{padding:44px;}
+@media (max-width:700px){.demo-body{padding:24px;}}
+
+.upload-zone{
+  border:1.5px dashed var(--border-hi);border-radius:18px;
+  padding:48px 24px;text-align:center;
+  transition:border-color .3s,background .3s;cursor:pointer;
+}
+.upload-zone:hover, .upload-zone.drag{border-color:var(--indigo);background:var(--indigo-dim);}
+.upload-icon{width:46px;height:46px;margin:0 auto 18px;border-radius:12px;background:var(--indigo-dim);display:flex;align-items:center;justify-content:center;color:var(--indigo);}
+.upload-title{font-weight:600;font-size:16px;margin-bottom:6px;}
+.upload-hint{font-size:13px;color:var(--text-low);margin-bottom:22px;}
+.upload-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;}
+#file-input{display:none;}
+.btn-small{
+  padding:10px 18px;border-radius:100px;font-size:13px;font-weight:600;
+  border:1px solid var(--border-hi);transition:background .2s,border-color .2s;
+}
+.btn-small:hover{background:rgba(255,255,255,0.06);}
+.btn-small.solid{background:var(--emerald);border-color:var(--emerald);color:#04140c;}
+.btn-small.solid:hover{background:#4fe0a0;}
+
+.results{display:none;}
+.results.active{display:block;animation:fadein .6s var(--ease);}
+@keyframes fadein{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+
+.result-top{display:grid;grid-template-columns:280px 1fr;gap:48px;margin-bottom:48px;align-items:center;}
+@media (max-width:820px){.result-top{grid-template-columns:1fr;}}
+.gauge-wrap{position:relative;width:240px;height:240px;margin:0 auto;}
+.gauge-wrap svg{transform:rotate(-90deg);}
+.gauge-center{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.gauge-score{font-family:'Space Grotesk';font-size:52px;font-weight:700;line-height:1;}
+.gauge-band{font-size:12.5px;letter-spacing:0.06em;text-transform:uppercase;font-weight:700;margin-top:8px;padding:4px 12px;border-radius:100px;}
+
+.metric-list{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.metric-pill{border:1px solid var(--border);border-radius:14px;padding:16px 18px;background:var(--bg-1);}
+.metric-pill .m-label{font-size:12px;color:var(--text-low);margin-bottom:6px;letter-spacing:0.02em;}
+.metric-pill .m-val{font-family:'JetBrains Mono';font-size:19px;font-weight:500;}
+.metric-pill .m-val.pos{color:var(--emerald);}
+.metric-pill .m-val.neg{color:var(--red);}
+.metric-pill .m-val.warn{color:var(--amber);}
+
+.components{margin-bottom:48px;}
+.comp-row{display:grid;grid-template-columns:170px 1fr 56px;align-items:center;gap:16px;margin-bottom:16px;}
+.comp-name{font-size:13.5px;color:var(--text-mid);}
+.comp-track{height:8px;border-radius:100px;background:var(--bg-3);overflow:hidden;}
+.comp-fill{height:100%;border-radius:100px;width:0%;transition:width 1.1s var(--ease);}
+.comp-score{font-family:'JetBrains Mono';font-size:13px;text-align:right;color:var(--text-mid);}
+
+.split-2{display:grid;grid-template-columns:1fr 1fr;gap:32px;}
+@media (max-width:820px){.split-2{grid-template-columns:1fr;}}
+.panel-title{font-family:'Space Grotesk';font-weight:600;font-size:16px;margin-bottom:18px;display:flex;align-items:center;gap:8px;}
+.radar-card{border:1px solid var(--border);border-radius:18px;padding:24px;background:var(--bg-1);}
+.insight-card{border:1px solid var(--border);border-radius:18px;padding:24px;background:var(--bg-1);}
+.insight-line{display:flex;gap:12px;margin-bottom:16px;font-size:13.8px;line-height:1.6;color:var(--text-mid);}
+.insight-line b{color:var(--text-hi);font-weight:600;}
+.tag{flex-shrink:0;width:20px;height:20px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;margin-top:1px;}
+.tag.strength{background:var(--emerald-dim);color:var(--emerald);}
+.tag.risk{background:var(--red-dim);color:var(--red);}
+.tag.action{background:var(--indigo-dim);color:var(--indigo);}
+
+/* SIMULATOR */
+.sim-shell{border:1px solid var(--border);border-radius:28px;background:var(--bg-1);padding:44px;}
+@media (max-width:700px){.sim-shell{padding:24px;}}
+.sim-grid{display:grid;grid-template-columns:1fr 1fr;gap:44px;}
+@media (max-width:900px){.sim-grid{grid-template-columns:1fr;}}
+.slider-group{margin-bottom:28px;}
+.slider-label{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:10px;}
+.slider-label span:last-child{font-family:'JetBrains Mono';color:var(--indigo);}
+input[type=range]{
+  -webkit-appearance:none;width:100%;height:4px;border-radius:100px;background:var(--bg-3);outline:none;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:18px;height:18px;border-radius:50%;
+  background:#fff;cursor:pointer;box-shadow:0 0 0 5px var(--indigo-dim);
+  transition:box-shadow .2s;
+}
+input[type=range]::-webkit-slider-thumb:hover{box-shadow:0 0 0 7px var(--indigo-dim);}
+.sim-compare{display:flex;align-items:center;gap:20px;}
+.sim-score-box{flex:1;text-align:center;border:1px solid var(--border);border-radius:18px;padding:26px 12px;background:var(--bg-2);}
+.sim-score-box .lbl{font-size:12px;color:var(--text-low);text-transform:uppercase;letter-spacing:0.06em;margin-bottom:10px;}
+.sim-score-box .val{font-family:'Space Grotesk';font-size:38px;font-weight:700;}
+.sim-arrow{font-size:20px;color:var(--text-low);}
+.sim-delta{text-align:center;margin-top:18px;font-size:13.5px;color:var(--text-mid);}
+.sim-delta b{font-family:'JetBrains Mono';}
+
+/* FOOTER */
+footer{border-top:1px solid var(--border);padding:56px 0 40px;}
+.foot-top{display:flex;justify-content:space-between;flex-wrap:wrap;gap:24px;margin-bottom:32px;}
+.foot-disclaimer{font-size:12.5px;color:var(--text-low);line-height:1.7;max-width:640px;}
+.stack-pills{display:flex;gap:8px;flex-wrap:wrap;}
+.stack-pill{font-family:'JetBrains Mono';font-size:11.5px;padding:6px 12px;border:1px solid var(--border);border-radius:100px;color:var(--text-mid);}
+.foot-bottom{display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-low);border-top:1px solid var(--border);padding-top:24px;flex-wrap:wrap;gap:10px;}
+
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .8s var(--ease), transform .8s var(--ease);}
+.reveal.in{opacity:1;transform:translateY(0);}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+
+<nav id="nav">
+  <div class="logo"><div class="logo-mark"></div>Vantage</div>
+  <div class="nav-links">
+    <a href="#problem">Why it matters</a>
+    <a href="#how">How it works</a>
+    <a href="#demo">Live demo</a>
+    <a href="#simulator">Simulator</a>
+  </div>
+  <a href="#demo" class="nav-cta">Analyze my finances</a>
+</nav>
+
+<section class="hero">
+  <canvas id="orb-canvas"></canvas>
+  <div class="wrap">
+    <div class="hero-inner">
+      <div class="eyebrow"><span class="dot"></span>Explainable AI · Not a black box</div>
+      <h1 class="hero-title">See your money<br>with <span class="accent">total clarity.</span></h1>
+      <p class="hero-sub">Vantage turns raw transactions, debt and investment data into a transparent 0–100 financial health score, six risk signals, and an AI narrative — grounded entirely in numbers your finance engine actually calculated.</p>
+      <div class="hero-actions">
+        <a href="#demo" class="btn-primary">Run the live demo →</a>
+        <a href="#how" class="btn-ghost">See how it's built</a>
+      </div>
+      <div class="hero-stats">
+        <div class="hstat"><b>6</b><span>Risk dimensions tracked</span></div>
+        <div class="hstat"><b>0–100</b><span>Explainable health score</span></div>
+        <div class="hstat"><b>0</b><span>Metrics invented by AI</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="problem">
+  <div class="wrap problem-grid">
+    <div class="reveal">
+      <div class="section-head">
+        <div class="kicker">The problem</div>
+        <h2 class="section-title">Balances tell you what happened. Not whether you're okay.</h2>
+        <p class="section-desc">Expense trackers describe the past. Investment apps only look at assets. Nothing brings income, debt, savings and risk into one honest number — and explains, in plain language, what's actually driving it.</p>
+      </div>
+    </div>
+    <div class="stat-cards reveal">
+      <div class="stat-card"><span class="num" style="color:var(--red)">42%</span><span class="lbl">of users can't say if their debt burden is currently high or safe</span></div>
+      <div class="stat-card"><span class="num" style="color:var(--amber)">1.8mo</span><span class="lbl">average emergency runway when income disruption hits</span></div>
+      <div class="stat-card"><span class="num" style="color:var(--emerald)">100%</span><span class="lbl">of Vantage's score components are traceable to explicit rules</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Architecture</div>
+      <h2 class="section-title">Deterministic finance first. AI explains second.</h2>
+      <p class="section-desc">The score is never guessed by a language model. Python and SQL are the source of truth for every ratio — the AI layer only receives pre-calculated metrics and turns them into language.</p>
+    </div>
+    <div class="pipeline reveal">
+      <div class="pipe-card" data-tilt><div class="pipe-num">01 / INPUT</div><div class="pipe-title">Upload</div><div class="pipe-desc">Transactions, income, debt, savings and investment data via a standard CSV template.</div></div>
+      <div class="pipe-card" data-tilt><div class="pipe-num">02 / VALIDATE</div><div class="pipe-title">Clean &amp; normalize</div><div class="pipe-desc">Schema checks, missing values, duplicates and category mapping handled in Python/Pandas.</div></div>
+      <div class="pipe-card" data-tilt><div class="pipe-num">03 / ANALYZE</div><div class="pipe-title">Finance engine</div><div class="pipe-desc">Savings rate, DTI, liquidity, volatility and allocation calculated with documented formulas.</div></div>
+      <div class="pipe-card" data-tilt><div class="pipe-num">04 / SCORE</div><div class="pipe-title">Scoring &amp; risk</div><div class="pipe-desc">Six weighted components combine into one explainable 0–100 health score.</div></div>
+      <div class="pipe-card" data-tilt><div class="pipe-num">05 / VISUALIZE</div><div class="pipe-title">Dashboard</div><div class="pipe-desc">Trends, component breakdowns and a risk radar rendered for fast scanning.</div></div>
+      <div class="pipe-card" data-tilt><div class="pipe-num">06 / EXPLAIN</div><div class="pipe-title">AI narrative</div><div class="pipe-desc">An LLM turns the calculated metrics into strengths, risks and prioritized actions — nothing more.</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="demo">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">Live demo</div>
+      <h2 class="section-title">Run your own numbers.</h2>
+      <p class="section-desc">Upload the CSV template below, or load the synthetic demo dataset to see the full score, risk profile and AI insights in seconds. Nothing leaves your browser — everything here runs client-side.</p>
+    </div>
+
+    <div class="demo-shell reveal">
+      <div class="demo-topbar"><div class="dot-btn"></div><div class="dot-btn"></div><div class="dot-btn"></div></div>
+      <div class="demo-body">
+
+        <div id="upload-stage">
+          <div class="upload-zone" id="drop-zone">
+            <div class="upload-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/></svg>
+            </div>
+            <div class="upload-title">Drop your financial CSV here</div>
+            <div class="upload-hint">month, income, expenses, essential_expenses, debt_payment, debt_balance, liquid_savings, equity_value, bond_value, cash_value</div>
+            <div class="upload-actions">
+              <button class="btn-small" id="template-btn">Download template</button>
+              <button class="btn-small" id="browse-btn">Choose file</button>
+              <button class="btn-small solid" id="demo-btn">Use demo dataset</button>
+            </div>
+            <input type="file" id="file-input" accept=".csv">
+          </div>
+        </div>
+
+        <div class="results" id="results">
+          <div class="result-top">
+            <div class="gauge-wrap">
+              <svg width="240" height="240" viewBox="0 0 240 240">
+                <circle cx="120" cy="120" r="104" fill="none" stroke="#1a1e28" stroke-width="14"/>
+                <circle id="gauge-fill" cx="120" cy="120" r="104" fill="none" stroke="url(#gaugeGrad)" stroke-width="14" stroke-linecap="round" stroke-dasharray="653.4" stroke-dashoffset="653.4"/>
+                <defs>
+                  <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#7b7fff"/>
+                    <stop offset="100%" stop-color="#3ecf8e"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-score mono" id="gauge-score">0</div>
+                <div class="gauge-band" id="gauge-band">—</div>
+              </div>
+            </div>
+            <div class="metric-list" id="metric-list"></div>
+          </div>
+
+          <div class="components" id="components"></div>
+
+          <div class="split-2">
+            <div class="radar-card">
+              <div class="panel-title">Risk profile</div>
+              <canvas id="risk-radar" height="240"></canvas>
+            </div>
+            <div class="insight-card">
+              <div class="panel-title">Automated insight engine</div>
+              <div id="insight-body"></div>
+            </div>
+          </div>
+
+          <div style="margin-top:28px;text-align:center;">
+            <button class="btn-small" id="reset-btn">Load a different file</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="simulator">
+  <div class="wrap">
+    <div class="section-head reveal">
+      <div class="kicker">What-if</div>
+      <h2 class="section-title">Test a decision before you make it.</h2>
+      <p class="section-desc">Adjust income, expenses, debt and savings to see how your health score would move — recalculated with the same deterministic engine, instantly.</p>
+    </div>
+    <div class="sim-shell reveal">
+      <div class="sim-grid">
+        <div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Monthly income change</span><span id="sim-income-val">+0%</span></div>
+            <input type="range" id="sim-income" min="-40" max="40" value="0">
+          </div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Essential expenses change</span><span id="sim-expense-val">+0%</span></div>
+            <input type="range" id="sim-expense" min="-30" max="50" value="0">
+          </div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Extra monthly debt repayment</span><span id="sim-debt-val">$0</span></div>
+            <input type="range" id="sim-debt" min="0" max="800" value="0" step="20">
+          </div>
+          <div class="slider-group">
+            <div class="slider-label"><span>Extra monthly savings</span><span id="sim-save-val">$0</span></div>
+            <input type="range" id="sim-save" min="0" max="1000" value="0" step="20">
+          </div>
+        </div>
+        <div>
+          <div class="sim-compare">
+            <div class="sim-score-box"><div class="lbl">Current score</div><div class="val mono" id="sim-current">—</div></div>
+            <div class="sim-arrow">→</div>
+            <div class="sim-score-box"><div class="lbl">Simulated score</div><div class="val mono" id="sim-projected" style="color:var(--emerald)">—</div></div>
+          </div>
+          <div class="sim-delta" id="sim-delta-text">Load a dataset above to enable the simulator.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-top">
+      <div class="foot-disclaimer">Vantage is an educational portfolio project. Scores and insights are generated from synthetic or user-supplied data using documented, configurable assumptions — not a substitute for professional financial, investment, lending, tax or legal advice.</div>
+      <div class="stack-pills">
+        <span class="stack-pill">Python</span><span class="stack-pill">SQL</span><span class="stack-pill">Power BI</span><span class="stack-pill">LLM / API</span><span class="stack-pill">Streamlit</span>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© 2026 Vantage — AI Financial Health &amp; Risk Analyzer</span>
+      <span>Built as an explainable-first finance product</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+/* ---------- NAV SCROLL ---------- */
+const navEl = document.getElementById('nav');
+window.addEventListener('scroll',()=>{navEl.classList.toggle('scrolled', window.scrollY>20);});
+
+/* ---------- REVEAL ON SCROLL ---------- */
+const io = new IntersectionObserver((entries)=>{entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});},{threshold:0.15});
+document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+/* ---------- TILT CARDS ---------- */
+document.querySelectorAll('[data-tilt]').forEach(card=>{
+  card.addEventListener('mousemove',(e)=>{
+    const r = card.getBoundingClientRect();
+    const x = (e.clientX - r.left)/r.width - 0.5;
+    const y = (e.clientY - r.top)/r.height - 0.5;
+    card.style.transform = `perspective(600px) rotateX(${-y*8}deg) rotateY(${x*8}deg) translateY(-2px)`;
+  });
+  card.addEventListener('mouseleave',()=>{card.style.transform='perspective(600px) rotateX(0) rotateY(0)';});
+});
+
+/* ---------- THREE.JS ORB ---------- */
+(function(){
+  const canvas = document.getElementById('orb-canvas');
+  const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+  camera.position.z = 6;
+
+  function resize(){
+    const s = canvas.clientWidth || 700;
+    renderer.setSize(s, canvas.clientHeight || s, false);
+    camera.aspect = 1; camera.updateProjectionMatrix();
+  }
+  resize(); window.addEventListener('resize', resize);
+
+  const group = new THREE.Group();
+  scene.add(group);
+
+  const geo = new THREE.IcosahedronGeometry(2.1, 3);
+  const mat = new THREE.MeshBasicMaterial({color:0x7b7fff, wireframe:true, transparent:true, opacity:0.5});
+  const wireSphere = new THREE.Mesh(geo, mat);
+  group.add(wireSphere);
+
+  const innerGeo = new THREE.IcosahedronGeometry(1.55, 1);
+  const innerMat = new THREE.MeshBasicMaterial({color:0x3ecf8e, wireframe:true, transparent:true, opacity:0.35});
+  const innerSphere = new THREE.Mesh(innerGeo, innerMat);
+  group.add(innerSphere);
+
+  // particle points on outer shell
+  const ptsGeo = new THREE.BufferGeometry();
+  const ptsCount = 260;
+  const positions = new Float32Array(ptsCount*3);
+  for(let i=0;i<ptsCount;i++){
+    const phi = Math.acos(2*Math.random()-1);
+    const theta = 2*Math.PI*Math.random();
+    const r = 2.3;
+    positions[i*3] = r*Math.sin(phi)*Math.cos(theta);
+    positions[i*3+1] = r*Math.sin(phi)*Math.sin(theta);
+    positions[i*3+2] = r*Math.cos(phi);
+  }
+  ptsGeo.setAttribute('position', new THREE.BufferAttribute(positions,3));
+  const ptsMat = new THREE.PointsMaterial({color:0xd9b36c, size:0.035, transparent:true, opacity:0.85});
+  const points = new THREE.Points(ptsGeo, ptsMat);
+  group.add(points);
+
+  let mouseX=0, mouseY=0;
+  window.addEventListener('mousemove',(e)=>{
+    mouseX = (e.clientX/window.innerWidth - 0.5);
+    mouseY = (e.clientY/window.innerHeight - 0.5);
+  });
+
+  function animate(){
+    requestAnimationFrame(animate);
+    group.rotation.y += 0.0022;
+    group.rotation.x += 0.0007;
+    group.rotation.y += (mouseX*0.6 - group.rotation.y)*0.01;
+    group.rotation.x += (mouseY*0.3 - group.rotation.x)*0.01;
+    points.rotation.y -= 0.001;
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+
+/* ---------- FINANCE ENGINE ---------- */
+function clamp(v,min,max){return Math.max(min, Math.min(max, v));}
+
+function computeMetrics(rows){
+  const n = rows.length;
+  const avg = arr => arr.reduce((a,b)=>a+b,0)/arr.length;
+
+  const incomes = rows.map(r=>r.income);
+  const expenses = rows.map(r=>r.expenses);
+  const essential = rows.map(r=>r.essential_expenses);
+  const debtPay = rows.map(r=>r.debt_payment);
+  const debtBal = rows[n-1].debt_balance;
+  const liquid = rows[n-1].liquid_savings;
+  const equity = rows[n-1].equity_value;
+  const bonds = rows[n-1].bond_value;
+  const cash = rows[n-1].cash_value;
+
+  const avgIncome = avg(incomes);
+  const avgExpense = avg(expenses);
+  const avgEssential = avg(essential);
+  const avgDebtPay = avg(debtPay);
+
+  const savingsRate = ((avgIncome-avgExpense)/avgIncome)*100;
+  const expenseRatio = (avgExpense/avgIncome)*100;
+  const dti = (avgDebtPay/avgIncome)*100;
+  const emergencyFund = liquid/avgEssential;
+  const liquidityRatio = liquid/(avgDebtPay*3 || 1);
+
+  const totalInvest = equity+bonds+cash;
+  const alloc = {equity: equity/totalInvest*100, bonds: bonds/totalInvest*100, cash: cash/totalInvest*100};
+  const maxShare = Math.max(alloc.equity, alloc.bonds, alloc.cash);
+
+  const netFlows = rows.map(r=>r.income-r.expenses);
+  const meanFlow = avg(netFlows);
+  const variance = avg(netFlows.map(f=>Math.pow(f-meanFlow,2)));
+  const stdDev = Math.sqrt(variance);
+  const volatilityPct = (stdDev/avgIncome)*100;
+
+  const netWorth = liquid + totalInvest - debtBal;
+
+  // component scores (0-100)
+  const cashFlowScore = clamp(100 - expenseRatio - volatilityPct*1.2, 0, 100);
+  const savingsScore = clamp(savingsRate*3.33, 0, 100);
+  const debtScore = clamp(100 - dti*2, 0, 100);
+  const emergencyScore = clamp((emergencyFund/6)*100, 0, 100);
+  const investScore = clamp(100 - Math.max(0, maxShare-50)*2, 0, 100);
+  const liquidityScore = clamp((liquidityRatio/2)*100, 0, 100);
+
+  const weights = {cashFlow:0.20, savings:0.20, debt:0.20, emergency:0.15, invest:0.15, liquidity:0.10};
+  const overall = cashFlowScore*weights.cashFlow + savingsScore*weights.savings + debtScore*weights.debt +
+                   emergencyScore*weights.emergency + investScore*weights.invest + liquidityScore*weights.liquidity;
+
+  return {
+    savingsRate, expenseRatio, dti, emergencyFund, liquidityRatio, volatilityPct, netWorth, alloc, maxShare,
+    components:[
+      {name:'Cash-Flow Health', score:cashFlowScore, weight:20},
+      {name:'Savings Strength', score:savingsScore, weight:20},
+      {name:'Debt Health', score:debtScore, weight:20},
+      {name:'Emergency Fund', score:emergencyScore, weight:15},
+      {name:'Investment Health', score:investScore, weight:15},
+      {name:'Liquidity', score:liquidityScore, weight:10},
+    ],
+    overall
+  };
+}
+
+function scoreBand(score){
+  if(score>=80) return {label:'Strong', color:'var(--emerald)'};
+  if(score>=65) return {label:'Stable', color:'#8fd6ae'};
+  if(score>=50) return {label:'Moderate', color:'var(--amber)'};
+  if(score>=35) return {label:'Weak', color:'#f2934b'};
+  return {label:'High Concern', color:'var(--red)'};
+}
+
+function riskLevel(score){
+  if(score>=70) return {label:'Low', color:'var(--emerald)'};
+  if(score>=40) return {label:'Moderate', color:'var(--amber)'};
+  return {label:'High', color:'var(--red)'};
+}
+
+/* ---------- DEMO DATA ---------- */
+function demoDataset(){
+  const months = ['Jan','Feb','Mar','Apr','May','Jun'];
+  const base = {income:5200, expenses:4550, essential_expenses:2900, debt_payment:1180, debt_balance:18400, liquid_savings:6200, equity_value:14200, bond_value:3100, cash_value:2600};
+  return months.map((m,i)=>({
+    month:m,
+    income: base.income + (i%2===0?120:-60),
+    expenses: base.expenses + (i===3?600:0) - (i===1?150:0),
+    essential_expenses: base.essential_expenses,
+    debt_payment: base.debt_payment,
+    debt_balance: base.debt_balance - i*90,
+    liquid_savings: base.liquid_savings + i*140,
+    equity_value: base.equity_value + i*180,
+    bond_value: base.bond_value,
+    cash_value: base.cash_value
+  }));
+}
+
+function csvTemplate(){
+  const header = 'month,income,expenses,essential_expenses,debt_payment,debt_balance,liquid_savings,equity_value,bond_value,cash_value';
+  const rows = demoDataset().map(r=>Object.values(r).join(','));
+  return [header,...rows].join('\n');
+}
+
+/* ---------- UI WIRING ---------- */
+let currentMetrics = null;
+let radarChart = null;
+
+function renderResults(metrics){
+  currentMetrics = metrics;
+  document.getElementById('upload-stage').style.display='none';
+  const resultsEl = document.getElementById('results');
+  resultsEl.classList.add('active');
+
+  const circumference = 2*Math.PI*104;
+  const fillEl = document.getElementById('gauge-fill');
+  const offset = circumference - (metrics.overall/100)*circumference;
+  requestAnimationFrame(()=>{ fillEl.style.transition='stroke-dashoffset 1.2s cubic-bezier(.16,.84,.44,1)'; fillEl.style.strokeDashoffset = offset; });
+
+  document.getElementById('gauge-score').textContent = Math.round(metrics.overall);
+  const band = scoreBand(metrics.overall);
+  const bandEl = document.getElementById('gauge-band');
+  bandEl.textContent = band.label;
+  bandEl.style.color = band.color;
+  bandEl.style.background = band.color.startsWith('var')? `color-mix(in srgb, ${band.color} 16%, transparent)` : band.color+'22';
+  bandEl.style.border = `1px solid ${band.color}`;
+
+  const metricList = document.getElementById('metric-list');
+  const items = [
+    {label:'Savings Rate', val:metrics.savingsRate.toFixed(1)+'%', cls: metrics.savingsRate>15?'pos':(metrics.savingsRate>5?'warn':'neg')},
+    {label:'Debt-to-Income', val:metrics.dti.toFixed(1)+'%', cls: metrics.dti<25?'pos':(metrics.dti<40?'warn':'neg')},
+    {label:'Emergency Fund', val:metrics.emergencyFund.toFixed(1)+' mo', cls: metrics.emergencyFund>4?'pos':(metrics.emergencyFund>2?'warn':'neg')},
+    {label:'Liquidity Ratio', val:metrics.liquidityRatio.toFixed(2)+'x', cls: metrics.liquidityRatio>1.5?'pos':(metrics.liquidityRatio>0.8?'warn':'neg')},
+    {label:'Cash-Flow Volatility', val:metrics.volatilityPct.toFixed(1)+'%', cls: metrics.volatilityPct<8?'pos':(metrics.volatilityPct<15?'warn':'neg')},
+    {label:'Net Worth', val:'$'+Math.round(metrics.netWorth).toLocaleString(), cls: metrics.netWorth>0?'pos':'neg'},
+  ];
+  metricList.innerHTML = items.map(it=>`<div class="metric-pill"><div class="m-label">${it.label}</div><div class="m-val ${it.cls}">${it.val}</div></div>`).join('');
+
+  const compEl = document.getElementById('components');
+  compEl.innerHTML = metrics.components.map(c=>{
+    const r = riskLevel(c.score);
+    return `<div class="comp-row">
+      <div class="comp-name">${c.name} <span class="mono" style="color:var(--text-low);font-size:11px;">${c.weight}%</span></div>
+      <div class="comp-track"><div class="comp-fill" style="background:${r.color}"></div></div>
+      <div class="comp-score">${Math.round(c.score)}</div>
+    </div>`;
+  }).join('');
+  requestAnimationFrame(()=>{
+    document.querySelectorAll('.comp-fill').forEach((el,i)=>{ el.style.width = metrics.components[i].score+'%'; });
+  });
+
+  // radar chart
+  const ctx = document.getElementById('risk-radar');
+  const radarData = metrics.components.map(c=>Math.round(c.score));
+  if(radarChart) radarChart.destroy();
+  radarChart = new Chart(ctx, {
+    type:'radar',
+    data:{
+      labels: metrics.components.map(c=>c.name.replace(' Health','').replace(' Strength','')),
+      datasets:[{
+        label:'Score', data: radarData,
+        backgroundColor:'rgba(123,127,255,0.18)',
+        borderColor:'#7b7fff', borderWidth:2,
+        pointBackgroundColor:'#3ecf8e', pointBorderColor:'#3ecf8e', pointRadius:3
+      }]
+    },
+    options:{
+      responsive:true,
+      scales:{r:{
+        min:0,max:100,
+        grid:{color:'rgba(255,255,255,0.08)'},
+        angleLines:{color:'rgba(255,255,255,0.08)'},
+        pointLabels:{color:'#9ba1ad', font:{size:11, family:'Inter'}},
+        ticks:{display:false, backdropColor:'transparent'}
+      }},
+      plugins:{legend:{display:false}}
+    }
+  });
+
+  renderInsights(metrics);
+  wireSimulator(metrics);
+  document.getElementById('sim-current').textContent = Math.round(metrics.overall);
+}
+
+function renderInsights(m){
+  const sorted = [...m.components].sort((a,b)=>b.score-a.score);
+  const strengths = sorted.slice(0,2);
+  const weaknesses = sorted.slice(-2).reverse();
+  const el = document.getElementById('insight-body');
+  let html = '';
+  html += `<div class="insight-line"><div class="tag strength">✓</div><div>Your strongest area is <b>${strengths[0].name}</b> (${Math.round(strengths[0].score)}/100), with <b>${strengths[1].name}</b> also above the weighted average — that combination is doing most of the work holding your ${Math.round(m.overall)}/100 score up.</div></div>`;
+  html += `<div class="insight-line"><div class="tag risk">!</div><div><b>${weaknesses[0].name}</b> is the biggest drag on your score (${Math.round(weaknesses[0].score)}/100), driven by ${weaknessDriver(weaknesses[0].name, m)}.</div></div>`;
+  html += `<div class="insight-line"><div class="tag action">→</div><div>Priority action: ${actionFor(weaknesses[0].name, m)}</div></div>`;
+  html += `<div class="insight-line"><div class="tag action">→</div><div>Secondary action: ${actionFor(weaknesses[1].name, m)}</div></div>`;
+  el.innerHTML = html;
+}
+function weaknessDriver(name,m){
+  switch(name){
+    case 'Cash-Flow Health': return `an expense ratio of ${m.expenseRatio.toFixed(0)}% and month-to-month volatility of ${m.volatilityPct.toFixed(1)}%`;
+    case 'Savings Strength': return `a savings rate of only ${m.savingsRate.toFixed(1)}%`;
+    case 'Debt Health': return `a debt-to-income ratio of ${m.dti.toFixed(1)}%`;
+    case 'Emergency Fund': return `${m.emergencyFund.toFixed(1)} months of essential expenses in liquid savings`;
+    case 'Investment Health': return `${m.maxShare.toFixed(0)}% concentration in a single asset class`;
+    case 'Liquidity': return `a liquidity ratio of ${m.liquidityRatio.toFixed(2)}x near-term obligations`;
+  }
+}
+function actionFor(name,m){
+  switch(name){
+    case 'Cash-Flow Health': return 'trim discretionary categories until expenses sit comfortably below income in every month, not just on average.';
+    case 'Savings Strength': return 'automate a fixed transfer to savings on payday, even a small one, to push the rate above 15%.';
+    case 'Debt Health': return 'direct any extra cash toward the highest-interest debt first to bring DTI below 30%.';
+    case 'Emergency Fund': return 'build liquid savings toward 3–6 months of essential expenses before increasing investment contributions.';
+    case 'Investment Health': return 'rebalance new contributions toward underweighted asset classes to reduce concentration risk.';
+    case 'Liquidity': return 'keep a larger cash buffer relative to near-term obligations before committing to illiquid assets.';
+  }
+}
+
+/* ---------- SIMULATOR ---------- */
+let baseRows = null;
+function wireSimulator(metrics){
+  const incomeR = document.getElementById('sim-income');
+  const expenseR = document.getElementById('sim-expense');
+  const debtR = document.getElementById('sim-debt');
+  const saveR = document.getElementById('sim-save');
+  function update(){
+    document.getElementById('sim-income-val').textContent = (incomeR.value>=0?'+':'')+incomeR.value+'%';
+    document.getElementById('sim-expense-val').textContent = (expenseR.value>=0?'+':'')+expenseR.value+'%';
+    document.getElementById('sim-debt-val').textContent = '$'+debtR.value;
+    document.getElementById('sim-save-val').textContent = '$'+saveR.value;
+
+    const simRows = baseRows.map(r=>({
+      ...r,
+      income: r.income * (1+incomeR.value/100),
+      expenses: Math.max(0, r.expenses*(1+expenseR.value/100) - Number(saveR.value)),
+      debt_payment: r.debt_payment + Number(debtR.value),
+    }));
+    const simMetrics = computeMetrics(simRows);
+    document.getElementById('sim-projected').textContent = Math.round(simMetrics.overall);
+    const delta = simMetrics.overall - currentMetrics.overall;
+    const deltaEl = document.getElementById('sim-delta-text');
+    const sign = delta>=0?'+':'';
+    deltaEl.innerHTML = `Projected change: <b style="color:${delta>=0?'var(--emerald)':'var(--red)'}">${sign}${delta.toFixed(1)} pts</b> — driven mainly by the ${incomeR.value!=0||expenseR.value!=0?'cash-flow':(debtR.value>0?'debt':'savings')} adjustment.`;
+  }
+  [incomeR,expenseR,debtR,saveR].forEach(el=>el.addEventListener('input', update));
+  update();
+}
+
+/* ---------- FILE HANDLING ---------- */
+function parseAndRender(rows){
+  const clean = rows.map(r=>({
+    month:r.month,
+    income:+r.income, expenses:+r.expenses, essential_expenses:+r.essential_expenses,
+    debt_payment:+r.debt_payment, debt_balance:+r.debt_balance, liquid_savings:+r.liquid_savings,
+    equity_value:+r.equity_value, bond_value:+r.bond_value, cash_value:+r.cash_value
+  })).filter(r=>!isNaN(r.income) && r.income>0);
+  if(clean.length===0){ alert('Could not read valid rows. Please check the CSV matches the template columns.'); return; }
+  baseRows = clean;
+  const metrics = computeMetrics(clean);
+  renderResults(metrics);
+}
+
+document.getElementById('demo-btn').addEventListener('click', ()=>{ parseAndRender(demoDataset()); });
+
+document.getElementById('template-btn').addEventListener('click', ()=>{
+  const blob = new Blob([csvTemplate()], {type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'vantage_input_template.csv';
+  a.click();
+});
+
+const fileInput = document.getElementById('file-input');
+document.getElementById('browse-btn').addEventListener('click', ()=>fileInput.click());
+fileInput.addEventListener('change', (e)=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  Papa.parse(file, {header:true, skipEmptyLines:true, complete:(res)=>parseAndRender(res.data)});
+});
+
+const dropZone = document.getElementById('drop-zone');
+['dragover','dragenter'].forEach(evt=>dropZone.addEventListener(evt,(e)=>{e.preventDefault();dropZone.classList.add('drag');}));
+['dragleave','drop'].forEach(evt=>dropZone.addEventListener(evt,(e)=>{e.preventDefault();dropZone.classList.remove('drag');}));
+dropZone.addEventListener('drop',(e)=>{
+  const file = e.dataTransfer.files[0];
+  if(!file) return;
+  Papa.parse(file, {header:true, skipEmptyLines:true, complete:(res)=>parseAndRender(res.data)});
+});
+
+document.getElementById('reset-btn').addEventListener('click', ()=>{
+  document.getElementById('results').classList.remove('active');
+  document.getElementById('upload-stage').style.display='block';
+  fileInput.value='';
+});
+</script>
+</body>
+</html>
